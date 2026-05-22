@@ -1,0 +1,72 @@
+version: '3.9'
+
+services:
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fiap-secure-systems-network
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11435:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    networks:
+      - fiap-secure-systems-network
+
+  upload-service:
+    build: ./services/upload-service
+    container_name: upload-service
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/storage
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - fiap-secure-systems-network
+
+  ai-processing-service:
+    build: ./services/ai-processing-service
+    container_name: ai-processing-service
+    volumes:
+      - ./storage:/storage
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - fiap-secure-systems-network
+
+  report-service:
+    build: ./services/report-service
+    container_name: report-service
+    ports:
+      - "8002:8000"
+    volumes:
+      - ./storage:/storage
+    networks:
+      - fiap-secure-systems-network
+
+networks:
+  fiap-secure-systems-network:
+    driver: bridge
+
+volumes:
+  ollama_data:
